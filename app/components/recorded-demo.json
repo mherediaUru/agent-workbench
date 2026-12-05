@@ -1,0 +1,106 @@
+{
+  "operations": {
+    "message": "Find order #1042 and tag it for review.",
+    "outcome": {
+      "kind": "applied",
+      "text": "I added needs-review to order #1042.",
+      "facts": {
+        "order": {
+          "id": "1042",
+          "tags": [
+            "needs-review"
+          ],
+          "number": "1042",
+          "status": "Processing",
+          "channel": "Online store"
+        }
+      }
+    },
+    "steps": [
+      "Classify the request · Deterministic fixture",
+      "Look up order · #1042",
+      "Request human approval",
+      "Apply approved tag · #1042 · needs-review"
+    ],
+    "rejected": {
+      "kind": "rejected",
+      "text": "I left order #1042 unchanged.",
+      "facts": {
+        "order": {
+          "id": "1042",
+          "tags": [],
+          "number": "1042",
+          "status": "Processing",
+          "channel": "Online store"
+        }
+      }
+    },
+    "rejectedSteps": [
+      "Classify the request · Deterministic fixture",
+      "Look up order · #1042",
+      "Request human approval"
+    ]
+  },
+  "analytics": {
+    "message": "Show sales by channel from November 1 to 30, 2026.",
+    "outcome": {
+      "kind": "answer",
+      "text": "$425.00 in gross revenue from 4 paid orders.",
+      "facts": {
+        "report": {
+          "end": "2026-11-30",
+          "rows": [
+            {
+              "orders": 2,
+              "channel": "Online store",
+              "grossCents": 20300
+            },
+            {
+              "orders": 2,
+              "channel": "Retail",
+              "grossCents": 22200
+            }
+          ],
+          "start": "2026-11-01"
+        }
+      }
+    },
+    "steps": [
+      "Classify the request · Deterministic fixture",
+      "Query sales report · 2026-11-01 through 2026-11-30"
+    ]
+  },
+  "support": {
+    "message": "When will order #1042 ship, and what is the return policy?",
+    "outcome": {
+      "kind": "answer",
+      "text": "Order #1042 is processing. In-stock orders ship in 2–3 business days. Tracking is available once the carrier scans the package. Unused items can be returned within 30 days of delivery. Start a return with the support team using your order number.",
+      "facts": {
+        "order": {
+          "id": "1042",
+          "tags": [],
+          "number": "1042",
+          "status": "Processing",
+          "channel": "Online store"
+        },
+        "citations": [
+          {
+            "id": "shipping",
+            "text": "In-stock orders ship in 2–3 business days. Tracking is available once the carrier scans the package.",
+            "title": "Shipping & processing"
+          },
+          {
+            "id": "returns",
+            "text": "Unused items can be returned within 30 days of delivery. Start a return with the support team using your order number.",
+            "title": "Returns"
+          }
+        ]
+      }
+    },
+    "steps": [
+      "Classify the request · Deterministic fixture",
+      "Look up order · #1042",
+      "Retrieve store policies · Shipping & processing, Returns"
+    ]
+  }
+}

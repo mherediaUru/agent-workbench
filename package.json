@@ -1,0 +1,45 @@
+{
+  "name": "agent-workbench",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build && node scripts/prepare-standalone.mjs",
+    "start": "node .next/standalone/server.js",
+    "worker": "tsx --env-file-if-exists=.env worker/index.ts",
+    "db:setup": "tsx --env-file-if-exists=.env worker/setup.ts",
+    "check": "tsc --noEmit",
+    "test": "tsx --env-file-if-exists=.env --test tests/*.test.ts",
+    "verify": "node tests/browser.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@fontsource/geist": "5.2.8",
+    "@fontsource/geist-mono": "^5.2.0",
+    "@langchain/core": "^1.1.0",
+    "@langchain/langgraph": "1.7.7",
+    "@langchain/langgraph-checkpoint-postgres": "1.2.0",
+    "@langchain/openai": "1.8.6",
+    "better-auth": "1.7.29",
+    "langsmith": "^0.14.5",
+    "lucide-react": "^0.577.0",
+    "next": "16.5.0",
+    "pg": "^8.16.0",
+    "react": "19.2.7",
+    "react-dom": "19.2.7",
+    "tsx": "^4.21.0",
+    "zod": "^4.3.6"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.11.0",
+    "@types/node": "^22.0.0",
+    "@types/pg": "^8.15.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "playwright": "^1.60.0",
+    "typescript": "^5.9.3"
+  }
+}

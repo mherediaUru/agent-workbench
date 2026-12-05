@@ -1,0 +1,43 @@
+services:
+  - type: web
+    name: mheredia-agent-workbench
+    runtime: node
+    plan: starter
+    buildCommand: npm ci && npm run build
+    preDeployCommand: npm run db:setup
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agent-workbench-db
+          property: connectionString
+      - key: HOSTNAME
+        value: 0.0.0.0
+      - key: NODE_VERSION
+        value: 24.16.0
+      - key: BETTER_AUTH_SECRET
+        generateValue: true
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false
+      - key: WORKBENCH_ADMIN_GITHUB_ID
+        value: "29866996"
+  - type: worker
+    name: agent-workbench-worker
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm run worker
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: agent-workbench-db
+          property: connectionString
+      - key: NODE_VERSION
+        value: 24.16.0
+databases:
+  - name: agent-workbench-db
+    plan: basic-256mb
+    postgresMajorVersion: "16"

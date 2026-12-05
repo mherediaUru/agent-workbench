@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: workbench
+      POSTGRES_USER: workbench
+      POSTGRES_PASSWORD: workbench
+    ports:
+      - "127.0.0.1:${WORKBENCH_POSTGRES_PORT:-55432}:5432"
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U workbench -d workbench]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+    volumes:
+      - db-data:/var/lib/postgresql/data
+  setup:
+    build: .
+    command: npm run db:setup
+    environment: &local
+      DATABASE_URL: postgresql://workbench:workbench@db:5432/workbench
+      WORKBENCH_LOCAL_MODE: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build: .
+    command: npm start
+    environment:
+      <<: *local
+      HOSTNAME: 0.0.0.0
+      PORT: 3000
+    ports:
+      - "127.0.0.1:${WORKBENCH_WEB_PORT:-3000}:3000"
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+  worker:
+    build: .
+    command: npm run worker
+    environment: *local
+    depends_on:
+      setup:
+        condition: service_completed_successfully
+volumes:
+  db-data:
