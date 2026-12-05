@@ -2,7 +2,7 @@ services:
   - type: web
     name: mheredia-agent-workbench
     runtime: node
-    plan: starter
+    plan: 0.5c-512mb
     buildCommand: npm ci && npm run build
     preDeployCommand: npm run db:setup
     startCommand: npm start
@@ -27,7 +27,7 @@ services:
   - type: worker
     name: agent-workbench-worker
     runtime: node
-    plan: starter
+    plan: 0.5c-512mb
     buildCommand: npm ci
     startCommand: npm run worker
     envVars:
@@ -39,5 +39,6 @@ services:
         value: 24.16.0
 databases:
   - name: agent-workbench-db
-    plan: basic-256mb
+    plan: 0.1c-256mb
+    ipAllowList: []
     postgresMajorVersion: "16"
