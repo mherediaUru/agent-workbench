@@ -11,7 +11,8 @@
     "db:setup": "tsx --env-file-if-exists=.env worker/setup.ts",
     "check": "tsc --noEmit",
     "test": "tsx --env-file-if-exists=.env --test tests/*.test.ts",
-    "verify": "node tests/browser.mjs"
+    "verify": "node tests/browser.mjs",
+    "verify:accounts": "node tests/workspace-http.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -24,6 +25,7 @@
     "@langchain/langgraph-checkpoint-postgres": "1.2.0",
     "@langchain/openai": "1.8.6",
     "better-auth": "1.7.29",
+    "csv-parse": "^7.0.3",
     "langsmith": "^0.14.5",
     "lucide-react": "^0.577.0",
     "next": "16.5.0",

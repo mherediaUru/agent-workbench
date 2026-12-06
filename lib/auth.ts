@@ -4,7 +4,7 @@ import { database, query } from "./db";
 let configuredAuth: ReturnType<typeof createAuth> | undefined;
 
 export function oauthConfigured() {
-  return Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET && process.env.BETTER_AUTH_SECRET && process.env.WORKBENCH_ADMIN_GITHUB_ID);
+  return Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET && process.env.BETTER_AUTH_SECRET);
 }
 
 export function appOrigin() {
@@ -38,7 +38,7 @@ function isLocalRequest(headers: Headers) {
   return Boolean(host?.match(/^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/));
 }
 
-export async function adminOwner(headers: Headers) {
+export async function workspaceOwner(headers: Headers) {
   if (isLocalRequest(headers)) return "admin:local";
   const instance = auth();
   if (!instance) return null;
@@ -47,5 +47,14 @@ export async function adminOwner(headers: Headers) {
   const [account] = await query<{ accountId: string }>(
     'SELECT "accountId" FROM "account" WHERE "userId"=$1 AND "providerId"=\'github\'', [session.user.id],
   );
-  return account?.accountId === process.env.WORKBENCH_ADMIN_GITHUB_ID ? `admin:${account.accountId}` : null;
+  return account?.accountId ? `admin:${account.accountId}` : null;
+}
+
+export function deploymentOwner(owner: string) {
+  const operator = process.env.WORKBENCH_ADMIN_GITHUB_ID;
+  return owner === "admin:local" || Boolean(operator && owner === `admin:${operator}`);
+}
+
+export async function ensureWorkspace(owner: string) {
+  await query("INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING", [owner]);
 }

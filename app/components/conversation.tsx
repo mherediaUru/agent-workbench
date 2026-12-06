@@ -144,7 +144,7 @@ export function Conversation({ id, guest = false, onSave }: { id: string; guest?
   return (
     <div className="conversation-grid">
       <section className="panel conversation">
-        <div className="panel-head"><h2>{run?.agentName ?? "Conversation"}</h2><span className="pill">{run?.model === "fixture" ? "Fixture model" : run?.model ?? "Connecting"}</span></div>
+        <div className="panel-head"><h2>{run?.agentName ?? "Conversation"}</h2><span className="pill">{run?.model === "fixture" ? "Fixture model" : run ? `Live · ${run.model}` : "Connecting"}</span></div>
         <div className="messages" aria-live="polite">
           {events.map((entry) => {
             if (entry.type === "message") return <div key={entry.id} className="bubble user"><b>You</b><p>{String(entry.data.text)}</p></div>;
@@ -169,7 +169,7 @@ export function Conversation({ id, guest = false, onSave }: { id: string; guest?
       </section>
       <aside className="panel trace">
         <div className="panel-head"><h2><ListTree size={17} /> Execution trace</h2></div>
-        {run && <div className="trace-meta"><GitBranch size={14} /> v{run.versionNumber} <span>{run.backend === "shopify" ? "Shopify development store" : "Fictional store"}</span></div>}
+        {run && <div className="trace-meta"><GitBranch size={14} /> v{run.versionNumber} <span>{run.backend === "shopify" ? "Shopify development store" : run.sourceId ? `${run.sourceName} v${run.sourceNumber}` : "Fictional store"}</span></div>}
         <ol className="trace-list">{events.filter(({ type }) => ["step", "approval", "usage"].includes(type)).map((entry) => (
           <li key={entry.id}><CircleCheck size={15} /><span>{entry.type === "approval" ? "Request human approval" : entry.type === "usage" ? `${Number(entry.data.input) + Number(entry.data.output)} model tokens` : String(entry.data.label)}{typeof entry.data.detail === "string" && <small>{entry.data.detail}</small>}</span></li>
         ))}</ol>

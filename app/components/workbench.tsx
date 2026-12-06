@@ -25,8 +25,12 @@ export function Workbench() {
     if (existingRun) setRunId(existingRun);
     const existingTemplate = params.get("template");
     if (templates.some((item) => item === existingTemplate)) setTemplate(existingTemplate as Template);
-    api<Session>("session").then(setSession).catch(() => setSession({ admin: false, github: false }));
+    api<Session>("session").then(setSession).catch(() => setSession({ workspace: false, github: false }));
   }, []);
+
+  async function refreshSession() {
+    setSession(await api<Session>("session"));
+  }
 
   function changeView(next: "demo" | "workspace") {
     setError("");
@@ -77,14 +81,26 @@ export function Workbench() {
             <button type="button" className="topnav-button" aria-current={view === "demo" ? "page" : undefined} onClick={() => changeView("demo")}>Demo</button>
             <button type="button" className="topnav-button" aria-current={view === "workspace" ? "page" : undefined} onClick={() => changeView("workspace")}>Workspace</button>
           </nav>
-          <a className="source-link" href="https://github.com/mherediaUru/agent-workbench">Source <ArrowUpRight size={14} /></a>
+          {session?.workspace && session.github && view === "workspace"
+            ? <button type="button" className="topnav-button source-link" onClick={async () => {
+              try {
+                const result = await authClient.signOut();
+                if (result.error) throw new Error(result.error.message);
+                const url = new URL(location.href);
+                url.searchParams.delete("run");
+                history.replaceState(null, "", url);
+                await refreshSession();
+              } catch (failure) { setError(errorText(failure)); }
+            }}>Sign out</button>
+            : <a className="source-link" href="https://github.com/mherediaUru/agent-workbench">Source <ArrowUpRight size={14} /></a>}
         </div>
       </header>
       <main className="frame main-frame" id="main">
+        {session?.workspace && view === "workspace" && error && <p className="alert" role="alert">{error}</p>}
         {view === "workspace" ? (
-          session?.admin ? <Workspace session={session} /> : <div className="signin panel">
+          session?.workspace ? <Workspace session={session} onSessionChange={refreshSession} /> : <div className="signin panel">
             <GitBranch size={25} /><h1>Private workspace</h1>
-            <p className="muted">{session ? "Sign in with your authorized GitHub account to create and evaluate agents." : "Checking workspace access…"}</p>
+            <p className="muted">{session ? "Sign in with GitHub to create agents, bring your own data, and compare versions." : "Checking workspace access…"}</p>
             <div className="row">
               {session?.github && <button type="button" className="primary" onClick={signIn}>Sign in with GitHub</button>}
               <button type="button" className="secondary" onClick={() => changeView("demo")}><ArrowLeft size={15} /> Back to demo</button>

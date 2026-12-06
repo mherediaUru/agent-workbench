@@ -32,6 +32,7 @@ export const versionInput = z.object({
   prompt: z.string().trim().min(12).max(5000),
   model: z.string().trim().min(1).max(100),
   tools: z.array(z.string()).min(1).max(4),
+  sourceId: z.uuid().nullable().default(null),
 });
 
 export type Version = z.infer<typeof versionInput> & {
@@ -76,7 +77,7 @@ export type Outcome = {
 };
 
 export type RunStatus = "queued" | "running" | "approval" | "complete" | "failed";
-export type Backend = "fixture" | "shopify";
+export type Backend = "fixture" | "shopify" | "workspace";
 export type Run = {
   id: string;
   versionId: string;
@@ -85,6 +86,9 @@ export type Run = {
   agentName: string;
   model: string;
   backend: Backend;
+  sourceId: string | null;
+  sourceName: string | null;
+  sourceNumber: number | null;
   status: RunStatus;
   createdAt: string;
   updatedAt: string;
@@ -130,10 +134,34 @@ export type Evaluation = {
   agentId: string;
   candidateId: string;
   baselineId: string | null;
+  sourceId: string | null;
   split: DatasetCase["split"];
   status: "queued" | "running" | "complete" | "failed";
   createdAt: string;
   results: EvalResult[];
   gate: { passed: boolean; criticalPassed: boolean; score: number; baselineScore: number | null } | null;
   error: string | null;
+};
+
+export type DataSource = {
+  id: string;
+  name: string;
+  number: number;
+  orders: number;
+  documents: number;
+  createdAt: string;
+};
+
+export type SourcePreview = {
+  orders: number;
+  documents: number;
+  rows: { number: string; status: string; channel: string; orderedOn: string; grossCents: number; paid: boolean }[];
+  titles: string[];
+  errors: string[];
+};
+
+export type ModelSettings = {
+  enabled: boolean;
+  connected: boolean;
+  models: string[];
 };

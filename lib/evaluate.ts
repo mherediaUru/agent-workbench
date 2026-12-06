@@ -1,7 +1,7 @@
 import { MemorySaver } from "@langchain/langgraph";
 import { ChatOpenAI } from "@langchain/openai";
 import { z } from "zod";
-import { fixtureStore } from "./connectors";
+import { fixtureStore, type Store } from "./connectors";
 import { createGraph, estimatedCost, resumeApproval } from "./graph";
 import { tag, type DatasetCase, type EvalResult, type Evaluation, type Outcome, type Version } from "./domain";
 
@@ -39,15 +39,18 @@ async function gradeClarity(item: DatasetCase, outcome: Outcome) {
   }
 }
 
-export async function evaluateCase(item: DatasetCase, version: Version, scope: string): Promise<EvalResult> {
+export async function evaluateCase(
+  item: DatasetCase, version: Version, scope: string,
+  options: { store?: Store; apiKey?: string; grade?: boolean } = {},
+): Promise<EvalResult> {
   const start = performance.now();
   let tokens = 0;
   let cost = estimatedCost(version.model, 0, 0);
-  const graph = createGraph(version, fixtureStore(scope), new MemorySaver(), async (type, data) => {
+  const graph = createGraph(version, options.store ?? fixtureStore(scope), new MemorySaver(), async (type, data) => {
     if (type !== "usage") return;
     tokens += Number(data.input) + Number(data.output);
     if (cost !== null && typeof data.estimatedCost === "number") cost += data.estimatedCost;
-  });
+  }, options.apiKey);
   const config = { configurable: { thread_id: scope }, tags: ["offline-evaluation"], metadata: { version_id: version.id, case_id: item.id } };
   const first = await graph.invoke({ input: item.prompt, turnId: scope, priorOrder: null, order: null, approval: null, decision: null, outcome: null }, config);
   const result = first.approval ? await graph.invoke(resumeApproval(first.approval.id, item.decision), config) : first;
@@ -57,7 +60,7 @@ export async function evaluateCase(item: DatasetCase, version: Version, scope: s
   return {
     caseId: item.id, versionId: version.id, critical: item.critical,
     ...checks, actual: result.outcome.kind, milliseconds, tokens, estimatedCost: cost,
-    judge: await gradeClarity(item, result.outcome),
+    judge: options.grade ? await gradeClarity(item, result.outcome) : null,
   };
 }
 

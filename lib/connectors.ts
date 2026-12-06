@@ -1,15 +1,19 @@
 import { tool } from "@langchain/core/tools";
 import { z } from "zod";
 import { query } from "./db";
-import { tag, type Approval, type Backend, type Order, type Report } from "./domain";
+import { tag, type Approval, type Backend, type Citation, type Order, type Report } from "./domain";
 import { policies } from "./fixtures";
+import { RequestError } from "./errors";
 
 const orderNumberSchema = z.string().regex(/^\d{4,10}$/);
+
+const policyTopic = z.enum(["shipping", "returns", "warranty"]);
 
 export interface Store {
   lookup(number: string): Promise<Order | null>;
   tag(approval: Approval): Promise<Order>;
   report(start: string, end: string): Promise<Report>;
+  search(question: string, topics: z.infer<typeof policyTopic>[]): Promise<Citation[]>;
 }
 
 export function fixtureStore(scope: string): Store {
@@ -25,6 +29,7 @@ export function fixtureStore(scope: string): Store {
 
   return {
     lookup,
+    async search(_question, topics) { return policies.filter((policy) => topics.some((topic) => topic === policy.id)); },
     async tag(approval) {
       await query("INSERT INTO order_tags(scope,order_number,tag) VALUES($1,$2,$3) ON CONFLICT DO NOTHING", [scope, approval.orderNumber, tag]);
       const order = await lookup(approval.orderNumber);
@@ -109,6 +114,7 @@ function shopifyStore(): Store {
 
   return {
     lookup,
+    async search() { return []; },
     async tag(approval) {
       const current = await lookup(approval.orderNumber);
       if (!current || current.id !== approval.orderId) throw new Error("The approved Shopify order could not be verified.");
@@ -128,8 +134,63 @@ function shopifyStore(): Store {
   };
 }
 
-export function storeFor(backend: Backend, scope: string) {
-  return backend === "shopify" ? shopifyStore() : fixtureStore(scope);
+export function workspaceStore(owner: string, sourceId: string, scope: string): Store {
+  async function lookup(number: string) {
+    const [order] = await query<Order>(`
+      SELECT d.id || ':' || o.number AS id,o.number,o.status,o.channel,
+        COALESCE((SELECT array_agg(t.tag ORDER BY t.tag) FROM source_order_tags t
+          WHERE t.source_id=d.id AND t.scope=$3 AND t.number=o.number),'{}') AS tags
+      FROM data_sources d JOIN source_orders o ON o.source_id=d.id
+      WHERE d.id=$1 AND d.owner=$2 AND o.number=$4
+    `, [sourceId, owner, scope, number]);
+    return order ?? null;
+  }
+
+  return {
+    lookup,
+    async tag(approval) {
+      if (approval.orderId !== `${sourceId}:${approval.orderNumber}` || approval.tag !== tag) {
+        throw new RequestError(409, "The approval does not match this order and data version.");
+      }
+      await query(`
+        INSERT INTO source_order_tags(source_id,scope,number,tag)
+        SELECT d.id,$3,o.number,$5 FROM data_sources d JOIN source_orders o ON o.source_id=d.id
+        WHERE d.id=$1 AND d.owner=$2 AND o.number=$4 ON CONFLICT DO NOTHING
+      `, [sourceId, owner, scope, approval.orderNumber, tag]);
+      const order = await lookup(approval.orderNumber);
+      if (!order) throw new RequestError(404, "The approved order no longer exists in this data version.");
+      return order;
+    },
+    async report(start, end) {
+      const rows = await query<Report["rows"][number]>(`
+        SELECT o.channel,count(*)::int AS orders,sum(o.gross_cents)::float8 AS "grossCents"
+        FROM data_sources d JOIN source_orders o ON o.source_id=d.id
+        WHERE d.id=$1 AND d.owner=$2 AND o.paid AND o.ordered_on BETWEEN $3::date AND $4::date
+        GROUP BY o.channel ORDER BY o.channel
+      `, [sourceId, owner, start, end]);
+      return { start, end, rows };
+    },
+    search(question, topics) {
+      const words = [...new Set([...(question.toLowerCase().match(/[\p{L}]{3,30}/gu) ?? []), ...topics])]
+        .filter((word) => !["policy", "store", "please", "help", "tell"].includes(word)).slice(0, 30);
+      if (!words.length) return Promise.resolve([]);
+      return query<Citation>(`
+        WITH terms AS (SELECT to_tsquery('english',string_agg(quote_literal(word),' | ')) AS q FROM unnest($3::text[]) AS word)
+        SELECT p.id,p.title,p.body AS text FROM data_sources d JOIN source_policy_chunks p ON p.source_id=d.id
+        CROSS JOIN terms WHERE d.id=$1 AND d.owner=$2 AND p.search @@ terms.q
+        ORDER BY ts_rank(p.search,terms.q) DESC,p.id LIMIT 4
+      `, [sourceId, owner, words]);
+    },
+  };
+}
+
+export function storeFor(backend: Backend, scope: string, owner: string, sourceId: string | null) {
+  if (backend === "shopify") return shopifyStore();
+  if (backend === "workspace") {
+    if (!sourceId) throw new RequestError(409, "The workflow requires a data source.");
+    return workspaceStore(owner, sourceId, scope);
+  }
+  return fixtureStore(scope);
 }
 
 export function createTools(store: Store) {
@@ -141,9 +202,9 @@ export function createTools(store: Store) {
       name: "sales_report", description: "Read paid orders and gross revenue in USD by channel over an inclusive range.",
       schema: z.object({ start: z.iso.date(), end: z.iso.date() }),
     }),
-    search_policy: tool(({ topics }) => policies.filter((policy) => topics.some((topic) => topic === policy.id)), {
+    search_policy: tool(({ question, topics }) => store.search(question, topics), {
       name: "search_policy", description: "Read the store policy library.",
-      schema: z.object({ topics: z.array(z.enum(["shipping", "returns", "warranty"])).min(1) }),
+      schema: z.object({ question: z.string().min(1).max(1800), topics: z.array(policyTopic) }),
     }),
   };
 }

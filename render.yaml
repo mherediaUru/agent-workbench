@@ -8,6 +8,7 @@ services:
     startCommand: npm start
     healthCheckPath: /api/health
     envVars:
+      - fromGroup: agent-workbench-shared
       - key: DATABASE_URL
         fromDatabase:
           name: agent-workbench-db
@@ -22,8 +23,6 @@ services:
         sync: false
       - key: GITHUB_CLIENT_SECRET
         sync: false
-      - key: WORKBENCH_ADMIN_GITHUB_ID
-        value: "29866996"
   - type: worker
     name: agent-workbench-worker
     runtime: node
@@ -31,6 +30,7 @@ services:
     buildCommand: npm ci
     startCommand: npm run worker
     envVars:
+      - fromGroup: agent-workbench-shared
       - key: DATABASE_URL
         fromDatabase:
           name: agent-workbench-db
@@ -42,3 +42,10 @@ databases:
     plan: 0.1c-256mb
     ipAllowList: []
     postgresMajorVersion: "16"
+envVarGroups:
+  - name: agent-workbench-shared
+    envVars:
+      - key: WORKBENCH_CREDENTIAL_KEY
+        generateValue: true
+      - key: WORKBENCH_ADMIN_GITHUB_ID
+        value: "29866996"

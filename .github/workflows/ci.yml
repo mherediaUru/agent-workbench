@@ -36,10 +36,15 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: |
+          export WORKBENCH_CREDENTIAL_KEY=$(openssl rand -base64 32)
+          export BETTER_AUTH_SECRET=$(openssl rand -hex 32)
+          export NODE_OPTIONS="--import=./tests/openai-stub.mjs"
           npm run worker &
           PORT=4583 HOSTNAME=127.0.0.1 npm start &
+          PORT=4591 HOSTNAME=127.0.0.1 WORKBENCH_LOCAL_MODE=false BETTER_AUTH_URL=http://127.0.0.1:4591 GITHUB_CLIENT_ID=workbench-test GITHUB_CLIENT_SECRET=workbench-test npm start &
           for attempt in $(seq 1 20); do
-            if curl -fsS http://127.0.0.1:4583/api/health; then break; fi
+            if curl -fsS http://127.0.0.1:4583/api/health && curl -fsS http://127.0.0.1:4591/api/health; then break; fi
             sleep 1
           done
-          BROWSERS=chromium npm run verify
+          BROWSERS=chromium WORKBENCH_TEST_PROVIDER=stub npm run verify
+          npm run verify:accounts

@@ -10,7 +10,7 @@ import { datasets } from "../lib/fixtures";
 import { createGraph, resumeApproval } from "../lib/graph";
 
 function version(template: Template): Version {
-  return { ...templateInfo[template], id: `${template}-v1`, number: 1, agentId: template, template, model: "fixture", createdAt: "2026-12-05" };
+  return { ...templateInfo[template], id: `${template}-v1`, number: 1, agentId: template, template, model: "fixture", sourceId: null, createdAt: "2026-12-05" };
 }
 
 after(() => database().end());

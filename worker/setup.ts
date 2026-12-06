@@ -5,13 +5,25 @@ import { database, transaction } from "../lib/db";
 import { templateInfo, templates } from "../lib/domain";
 import { datasets, orders } from "../lib/fixtures";
 import { models } from "../lib/graph";
+import { initializeCredentialKey } from "../lib/model-connection";
 
 const pool = database();
 try {
+  await initializeCredentialKey();
   await transaction(async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(12061205)");
     const schema = await readFile(new URL("../lib/schema.sql", import.meta.url), "utf8");
     await client.query(schema);
+    await client.query(await readFile(new URL("../lib/workspaces.sql", import.meta.url), "utf8"));
+    const configuredOwner = process.env.WORKBENCH_ADMIN_GITHUB_ID;
+    const owner = configuredOwner ? `admin:${configuredOwner}` : "admin:local";
+    await client.query("INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING", [owner]);
+    await client.query("UPDATE agents SET owner=$1 WHERE NOT builtin AND owner IS NULL", [owner]);
+    await client.query("UPDATE datasets SET owner=$1 WHERE owner IS NULL AND id<>ALL($2::text[])", [owner, datasets.map(({ id }) => id)]);
+    await client.query(`UPDATE jobs j SET owner=r.owner FROM runs r
+      WHERE j.owner IS NULL AND j.queue='chat' AND r.id=j.payload->>'runId'`);
+    await client.query(`UPDATE jobs j SET owner=a.owner FROM evaluations e JOIN agents a ON a.id=e.agent_id
+      WHERE j.owner IS NULL AND j.queue='evaluation' AND e.id=j.payload->>'evaluationId'`);
     const demoModel = process.env.WORKBENCH_DEMO_MODEL;
     if (demoModel && !models().includes(demoModel)) throw new Error("WORKBENCH_DEMO_MODEL is unavailable.");
     for (const template of templates) {

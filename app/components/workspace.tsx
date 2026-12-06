@@ -1,26 +1,31 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { Beaker, GitBranch, ListTree, MessageSquare, Plus, SlidersHorizontal } from "lucide-react";
-import { templateInfo, templates, type Agent, type DatasetCase, type Evaluation, type Outcome, type Run, type Template, type Version } from "@/lib/domain";
+import { Beaker, Database, GitBranch, KeyRound, ListTree, MessageSquare, Plus, SlidersHorizontal } from "lucide-react";
+import { templateInfo, templates, type Agent, type DataSource, type DatasetCase, type Evaluation, type Outcome, type Run, type Template, type Version } from "@/lib/domain";
 import { api, errorText } from "./client";
 import { Conversation } from "./conversation";
+import { DataLibrary, ModelSettings } from "./workspace-settings";
 
-export type Session = { admin: boolean; github: boolean; models?: string[]; shopify?: boolean };
+export type Session = { workspace: boolean; github: boolean; models?: string[]; shopify?: boolean };
 
 const tabs = [
   { id: "agents", label: "Agents", icon: SlidersHorizontal },
   { id: "playground", label: "Playground", icon: MessageSquare },
   { id: "evaluations", label: "Evaluations", icon: Beaker },
   { id: "runs", label: "Runs", icon: ListTree },
+  { id: "data", label: "Data", icon: Database },
+  { id: "models", label: "Model settings", icon: KeyRound },
 ] as const;
 type Tab = typeof tabs[number]["id"];
 
-function Editor({ agent, version, session, onSave }: { agent?: Agent; version?: Version; session: Session; onSave: (agent: string, version: string) => Promise<void> }) {
+function Editor({ agent, version, session, sources, onSave }: { agent?: Agent; version?: Version; session: Session; sources: DataSource[]; onSave: (agent: string, version: string) => Promise<void> }) {
   const [template, setTemplate] = useState<Template>(agent?.template ?? "operations");
   const [name, setName] = useState(agent?.name ?? "");
   const [prompt, setPrompt] = useState(version?.prompt ?? templateInfo[template].prompt);
   const [model, setModel] = useState(version?.model ?? "fixture");
+  const [sourceId, setSourceId] = useState(version?.sourceId ?? "");
+  const availableModels = session.models ?? ["fixture"];
   const [tools, setTools] = useState<string[]>(version?.tools ?? templateInfo[template].tools);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -29,10 +34,10 @@ function Editor({ agent, version, session, onSave }: { agent?: Agent; version?: 
     event.preventDefault(); setBusy(true); setError("");
     try {
       if (agent) {
-        const result = await api<{ versionId: string }>(`agents/${agent.id}/versions`, { prompt, model, tools });
+        const result = await api<{ versionId: string }>(`agents/${agent.id}/versions`, { prompt, model, tools, sourceId: sourceId || null });
         await onSave(agent.id, result.versionId);
       } else {
-        const result = await api<{ agentId: string; versionId: string }>("agents", { name, template, prompt, model, tools });
+        const result = await api<{ agentId: string; versionId: string }>("agents", { name, template, prompt, model, tools, sourceId: sourceId || null });
         await onSave(result.agentId, result.versionId);
       }
     } catch (failure) { setError(errorText(failure)); }
@@ -43,36 +48,42 @@ function Editor({ agent, version, session, onSave }: { agent?: Agent; version?: 
     <form className="form-stack" onSubmit={submit}>
       {!agent && <>
         <label>Agent name<input value={name} required minLength={2} maxLength={70} onChange={(event) => setName(event.target.value)} placeholder="Order review agent" /></label>
-        <label>Template<select value={template} onChange={(event) => {
+        <label>Template<select aria-label="Template" value={template} onChange={(event) => {
           const next = event.target.value as Template;
           setTemplate(next); setPrompt(templateInfo[next].prompt); setTools(templateInfo[next].tools);
+          if (next !== "support" && !sources.find(({ id }) => id === sourceId)?.orders) setSourceId("");
         }}>{templates.map((entry) => <option key={entry} value={entry}>{templateInfo[entry].label}</option>)}</select></label>
       </>}
       <label>Model<select value={model} onChange={(event) => setModel(event.target.value)}>
-        {[...new Set([...(session.models ?? ["fixture"]), model])].map((item) => <option key={item} value={item}>{item === "fixture" ? "Fixture · deterministic" : item}</option>)}
+        {[...new Set([...availableModels, model])].map((item) => <option key={item} value={item} disabled={!availableModels.includes(item)}>{item === "fixture" ? "Fixture · deterministic" : item}</option>)}
       </select></label>
       {model === "fixture" && <p className="small muted">Fixture mode tests workflow behavior. Prompt wording affects live models.</p>}
+      <label>Data source<select aria-label="Data source" value={sourceId} onChange={(event) => setSourceId(event.target.value)}>
+        <option value="">Fictional storefront</option>
+        {sources.map((source) => <option key={source.id} value={source.id} disabled={template !== "support" && !source.orders}>{source.name} · v{source.number}</option>)}
+      </select></label>
       <label>System prompt<textarea value={prompt} onChange={(event) => setPrompt(event.target.value)} minLength={12} maxLength={5000} rows={5} required /></label>
       <fieldset><legend>Tools</legend><div className="checks">{templateInfo[template].tools.map((tool) => (
         <label key={tool}><input type="checkbox" checked={tools.includes(tool)} onChange={(event) => setTools(event.target.checked ? [...tools, tool] : tools.filter((item) => item !== tool))} /> {tool.replaceAll("_", " ")}</label>
       ))}</div></fieldset>
       {error && <p className="alert" role="alert">{error}</p>}
-      <div className="row"><button type="submit" className="primary" disabled={!tools.length || busy}>{busy ? "Saving…" : agent ? "Save new version" : "Create agent"}</button></div>
+      <div className="row"><button type="submit" className="primary" disabled={!tools.length || !availableModels.includes(model) || busy}>{busy ? "Saving…" : agent ? "Save new version" : "Create agent"}</button></div>
     </form>
   );
 }
 
-function Playground({ version, session, activeRun, onRun }: { version?: Version; session: Session; activeRun: string | null; onRun: (id: string) => void }) {
+function Playground({ version, session, sources, activeRun, onRun }: { version?: Version; session: Session; sources: DataSource[]; activeRun: string | null; onRun: (id: string) => void }) {
   const [message, setMessage] = useState("");
   const [backend, setBackend] = useState("fixture");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [draftCase, setDraftCase] = useState<{ run: Run; outcome: Outcome } | null>(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState("");
+  const source = sources.find(({ id }) => id === version?.sourceId);
 
   async function start(event: FormEvent) {
     event.preventDefault();
-    setBusy(true); setError(""); setSaved(false); setDraftCase(null);
+    setBusy(true); setError(""); setSaved(""); setDraftCase(null);
     try {
       const result = await api<{ runId: string }>("runs", { versionId: version?.id, message, backend });
       onRun(result.runId);
@@ -85,23 +96,25 @@ function Playground({ version, session, activeRun, onRun }: { version?: Version;
       {version ? <section className="panel">
         <div className="panel-head"><h2>Start a conversation</h2><span className="pill">v{version.number}</span></div>
         <form className="form-stack panel-body" onSubmit={start}>
-          {version.template === "operations" && session.shopify && <label>Connector<select value={backend} onChange={(event) => setBackend(event.target.value)}><option value="fixture">Fictional store</option><option value="shopify">Shopify development store</option></select></label>}
-          <label>Message<textarea value={message} onChange={(event) => setMessage(event.target.value)} minLength={2} maxLength={1800} rows={2} required placeholder={templateInfo[version.template].sample} /></label>
-          <div className="row"><button className="primary" disabled={busy || message.trim().length < 2} type="submit">{busy ? "Starting…" : "Start run"}</button><button className="secondary" type="button" onClick={() => setMessage(templateInfo[version.template].sample)}>Use example</button></div>
+          {version.template === "operations" && !version.sourceId && session.shopify && <label>Connector<select value={backend} onChange={(event) => setBackend(event.target.value)}><option value="fixture">Fictional store</option><option value="shopify">Shopify development store</option></select></label>}
+          {source && <p className="small muted">Data source · {source.name} v{source.number}</p>}
+          <label>Message<textarea value={message} onChange={(event) => setMessage(event.target.value)} minLength={2} maxLength={1800} rows={2} required placeholder={source ? "Ask about the connected orders or policies" : templateInfo[version.template].sample} /></label>
+          <div className="row"><button className="primary" disabled={busy || message.trim().length < 2} type="submit">{busy ? "Starting…" : "Start run"}</button>{!source && <button className="secondary" type="button" onClick={() => setMessage(templateInfo[version.template].sample)}>Use example</button>}</div>
           {error && <p className="alert" role="alert">{error}</p>}
         </form>
       </section> : <p className="empty-preview">Create an agent before starting a conversation.</p>}
-      {activeRun && <Conversation key={activeRun} id={activeRun} onSave={(run, outcome) => { setDraftCase({ run, outcome }); setSaved(false); }} />}
-      {draftCase && <SaveCase key={draftCase.run.id} {...draftCase} onClose={() => setDraftCase(null)} onSaved={() => { setDraftCase(null); setSaved(true); }} />}
-      {saved && <p role="status" className="notice">Case saved to the iteration dataset.</p>}
+      {activeRun && <Conversation key={activeRun} id={activeRun} onSave={(run, outcome) => { setDraftCase({ run, outcome }); setSaved(""); }} />}
+      {draftCase && <SaveCase key={draftCase.run.id} {...draftCase} onClose={() => setDraftCase(null)} onSaved={(split) => { setDraftCase(null); setSaved(split); }} />}
+      {saved && <p role="status" className="notice">Case saved to the {saved} dataset.</p>}
     </div>
   );
 }
 
-function SaveCase({ run, outcome, onClose, onSaved }: { run: Run; outcome: Outcome; onClose: () => void; onSaved: () => void }) {
+function SaveCase({ run, outcome, onClose, onSaved }: { run: Run; outcome: Outcome; onClose: () => void; onSaved: (split: DatasetCase["split"]) => void }) {
   const [title, setTitle] = useState("");
   const [expected, setExpected] = useState(outcome.kind);
   const [critical, setCritical] = useState(true);
+  const [split, setSplit] = useState<DatasetCase["split"]>("iteration");
   const [order, setOrder] = useState(outcome.facts?.order?.number ?? "");
   const [citation, setCitation] = useState(outcome.facts?.citations?.[0]?.id ?? "");
   const [error, setError] = useState("");
@@ -111,11 +124,11 @@ function SaveCase({ run, outcome, onClose, onSaved }: { run: Run; outcome: Outco
     event.preventDefault(); setBusy(true); setError("");
     const report = outcome.facts?.report;
     try {
-      await api("datasets", { runId: run.id, title, expected, critical, decision: expected === "rejected" ? "reject" : "approve", checks: {
+      await api("datasets", { runId: run.id, title, expected, critical, split, decision: expected === "rejected" ? "reject" : "approve", checks: {
         ...(order ? { order } : {}), ...(citation ? { citation } : {}),
         ...(report ? { grossCents: report.rows.reduce((sum, row) => sum + row.grossCents, 0), orders: report.rows.reduce((sum, row) => sum + row.orders, 0) } : {}),
       } });
-      onSaved();
+      onSaved(split);
     } catch (failure) { setError(errorText(failure)); }
     finally { setBusy(false); }
   }
@@ -125,7 +138,8 @@ function SaveCase({ run, outcome, onClose, onSaved }: { run: Run; outcome: Outco
       <label>Case name<input value={title} required minLength={3} maxLength={120} onChange={(event) => setTitle(event.target.value)} /></label>
       <label>Expected outcome<select value={expected} onChange={(event) => setExpected(event.target.value as Outcome["kind"])}>{["answer", "applied", "rejected", "clarify", "handoff"].map((item) => <option key={item}>{item}</option>)}</select></label>
       {run.template !== "analytics" && <label>Expected order number<input value={order} pattern="[0-9]{4,10}" onChange={(event) => setOrder(event.target.value)} /></label>}
-      {run.template === "support" && <label>Expected citation<select value={citation} onChange={(event) => setCitation(event.target.value)}><option value="">None</option>{["shipping", "returns", "warranty"].map((item) => <option key={item}>{item}</option>)}</select></label>}
+      {run.template === "support" && <label>Expected citation<select value={citation} onChange={(event) => setCitation(event.target.value)}><option value="">None</option>{outcome.facts?.citations?.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>}
+      <label>Evaluation split<select aria-label="Evaluation split" value={split} onChange={(event) => setSplit(event.target.value as DatasetCase["split"])}><option value="iteration">Iteration</option><option value="held-out">Held-out release check</option></select></label>
       <label className="checkbox"><input type="checkbox" checked={critical} onChange={(event) => setCritical(event.target.checked)} /> Critical case</label>
       {error && <p className="alert" role="alert">{error}</p>}
       <div className="row"><button type="submit" className="primary" disabled={busy}>Save case</button><button type="button" className="secondary" onClick={onClose}>Cancel</button></div>
@@ -152,10 +166,10 @@ function Evaluations({ agent, version, onChange }: { agent: Agent; version: Vers
 
   useEffect(() => {
     let disposed = false;
-    api<{ count: number; cases: DatasetCase[] }>(`datasets?template=${agent.template}&split=${split}`)
+    api<{ count: number; cases: DatasetCase[] }>(`datasets?template=${agent.template}&split=${split}${version.sourceId ? `&sourceId=${version.sourceId}` : ""}`)
       .then((data) => { if (!disposed) setDataset(data); }).catch((failure) => { if (!disposed) setError(errorText(failure)); });
     return () => { disposed = true; };
-  }, [agent.template, split]);
+  }, [agent.template, split, version.sourceId]);
 
   const baselineId = split === "held-out" ? agent.activeVersionId : baseline || agent.activeVersionId;
   const earlier = agent.versions.find(({ id }) => id === baselineId);
@@ -218,9 +232,10 @@ function Evaluations({ agent, version, onChange }: { agent: Agent; version: Vers
   </div>;
 }
 
-export function Workspace({ session }: { session: Session }) {
+export function Workspace({ session, onSessionChange }: { session: Session; onSessionChange: () => Promise<void> }) {
   const [tab, setTab] = useState<Tab>("agents");
   const [agents, setAgents] = useState<Agent[] | null>(null);
+  const [sources, setSources] = useState<DataSource[]>([]);
   const [agentId, setAgentId] = useState("");
   const [versionId, setVersionId] = useState("");
   const [creating, setCreating] = useState(false);
@@ -230,7 +245,9 @@ export function Workspace({ session }: { session: Session }) {
 
   useEffect(() => {
     let disposed = false;
-    api<Agent[]>("agents").then((data) => { if (!disposed) setAgents(data); }).catch((failure) => { if (!disposed) setError(errorText(failure)); });
+    Promise.all([api<Agent[]>("agents"), api<DataSource[]>("sources")]).then(([data, availableSources]) => {
+      if (!disposed) { setAgents(data); setSources(availableSources); }
+    }).catch((failure) => { if (!disposed) setError(errorText(failure)); });
     const lastRun = new URLSearchParams(location.search).get("run");
     if (lastRun) { setActiveRun(lastRun); setTab("playground"); }
     return () => { disposed = true; };
@@ -275,11 +292,13 @@ export function Workspace({ session }: { session: Session }) {
           {tab === "agents" && (
             <section className="panel">
               <div className="panel-head"><h2><GitBranch size={17} />{creating || !agent ? "Create an agent" : agent.name}</h2>{agent && !creating && <span className="pill">{templateInfo[agent.template].label}</span>}</div>
-              <div className="panel-body">{agents ? <Editor key={creating ? "new" : version?.id ?? "new"} agent={creating ? undefined : agent} version={creating ? undefined : version} session={session} onSave={saved} /> : <p className="muted">Loading agents…</p>}</div>
+              <div className="panel-body">{agents ? <Editor key={creating ? "new" : version?.id ?? "new"} agent={creating ? undefined : agent} version={creating ? undefined : version} session={session} sources={sources} onSave={saved} /> : <p className="muted">Loading agents…</p>}</div>
             </section>
           )}
-          {tab === "playground" && <Playground key={version?.id ?? "playground"} version={version} session={session} activeRun={activeRun} onRun={openRun} />}
+          {tab === "playground" && <Playground key={version?.id ?? "playground"} version={version} session={session} sources={sources} activeRun={activeRun} onRun={openRun} />}
           {tab === "evaluations" && (agent && version ? <Evaluations key={version.id} agent={agent} version={version} onChange={refresh} /> : <div className="empty-preview">Create an agent to run evaluations.</div>)}
+          {tab === "data" && <DataLibrary sources={sources} onChange={async () => setSources(await api<DataSource[]>("sources"))} />}
+          {tab === "models" && <ModelSettings onChange={onSessionChange} />}
           {tab === "runs" && <section className="panel">
             <div className="panel-head"><h2>Recent runs</h2></div>
             {!runs ? <p className="panel-body muted">Loading runs…</p> : !runs.length ? <p className="panel-body muted">No conversations yet.</p> : <ul className="run-list">{runs.map((run) => <li key={run.id}><button type="button" onClick={() => openRun(run.id)}><span><b>{run.agentName}</b> · v{run.versionNumber}</span><span className="pill">{run.status}</span><time dateTime={run.createdAt}>{new Date(run.createdAt).toLocaleString("en-US", { dateStyle: "short", timeStyle: "short" })}</time></button></li>)}</ul>}

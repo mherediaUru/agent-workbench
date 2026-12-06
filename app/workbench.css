@@ -103,9 +103,9 @@ summary{cursor:pointer;font-size:.83rem;font-weight:600}
 .sidebar{padding:.7rem}
 .sidebar nav{display:grid;gap:.2rem}
 .selectors{margin-top:.8rem;padding-top:.75rem;border-top:1px solid var(--line)}
-.workspace-content,.stack{min-width:0;display:grid;gap:.8rem}
-.form-stack{display:grid;gap:.78rem}
-.form-stack label{font-size:.83rem;font-weight:600;display:grid;gap:.3rem}
+.workspace-content,.stack{min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:.8rem}
+.form-stack{display:grid;grid-template-columns:minmax(0,1fr);gap:.78rem}
+.form-stack label{min-width:0;font-size:.83rem;font-weight:600;display:grid;gap:.3rem}
 input:not([type=checkbox]),select,textarea{max-width:100%;background:white;border:1px solid #cbd5e5;border-radius:5px;min-height:40px;color:var(--ink);padding:.46rem .61rem;font-size:.86rem}
 textarea{resize:vertical;line-height:1.5}
 fieldset{padding:.6rem .7rem;margin:0;border:1px solid var(--line);border-radius:6px;min-width:0}
@@ -123,7 +123,7 @@ table{width:100%;border-collapse:collapse;font-size:.78rem;text-align:left}
 th,td{padding:.42rem .45rem;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-weight:600}
 thead{color:var(--muted)}
-.table-wrap{overflow-x:auto}
+.table-wrap{min-width:0;max-width:100%;overflow-x:auto}
 .table-wrap table{min-width:460px}
 .judge{display:block;min-width:90px;color:var(--muted);margin-top:.16rem}
 .run-list{list-style:none;padding:0}
@@ -142,7 +142,7 @@ thead{color:var(--muted)}
   .main-frame{padding:1.5rem 0 2.1rem}
   .intro{grid-template-columns:1fr;margin-bottom:1.25rem}
   .store-card{justify-self:start;padding:.5rem .65rem}
-  .workflow-grid,.conversation-grid,.workspace-layout{grid-template-columns:1fr}
+  .workflow-grid,.conversation-grid,.workspace-layout,.form-columns{grid-template-columns:minmax(0,1fr)}
   .workflow-card{min-height:60px;gap:.62rem;padding:.58rem .65rem;align-items:center}
   .workflow-arrow{display:block}
   .demo-controls{align-items:start;flex-direction:column;gap:.6rem;padding:.65rem}
@@ -156,3 +156,10 @@ thead{color:var(--muted)}
   .run-list button time{grid-column:1/-1}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.model-list ul { display: flex; flex-wrap: wrap; gap: .5rem 1.25rem; margin: .35rem 0 0; padding: 0; list-style: none; }
+.inline-link { color: var(--blue-dark); text-decoration: underline; text-underline-offset: 3px; width: fit-content; }
+.import-errors { padding-inline-start: 1.6rem; }
+.paste-policy { padding-block-start: .65rem; }
+
+.form-columns input[type="file"] { width: 100%; min-width: 0; }

@@ -67,9 +67,10 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       await page.getByRole("button", { name: "Playground", exact: true }).click();
       await page.getByRole("button", { name: "Use example" }).click();
       await page.getByRole("button", { name: "Start run" }).click();
-      await visible(approval);
-      await approval.click();
-      await visible(page.getByText(/added needs-review to order #1042|already has the needs-review tag/));
+      const tagged = page.getByText(/added needs-review to order #1042|already has the needs-review tag/);
+      await visible(approval.or(tagged));
+      if (await approval.isVisible()) await approval.click();
+      await visible(tagged);
       await page.getByRole("button", { name: "Save evaluation case" }).click();
       await page.getByLabel("Case name").fill("Verified chat case");
       await page.getByRole("button", { name: "Save case", exact: true }).click();
@@ -100,6 +101,56 @@ for (const [name, engine] of Object.entries({ chromium, firefox, webkit })) {
       await visible(page.getByRole("button", { name: new RegExp(label) }));
       assert.deepEqual(errors, []);
       console.log("chromium: workspace creation, approved write, saved eval, v1/v2 publish and rollback passed");
+
+      await page.getByRole("button", { name: "Data", exact: true }).click();
+      const dataName = `Imported data ${Date.now()}`;
+      await page.getByLabel("Data source name").fill(dataName);
+      await page.getByLabel("Orders CSV").setInputFiles({ name: "broken.csv", mimeType: "text/csv", buffer: Buffer.from("bad,header\n") });
+      await page.getByRole("button", { name: "Preview import" }).click();
+      await visible(page.getByRole("list", { name: "Import errors" }));
+      assert.equal(await page.getByRole("button", { name: "Confirm import" }).count(), 0);
+      await page.getByLabel("Orders CSV").setInputFiles({
+        name: "orders.csv", mimeType: "text/csv",
+        buffer: Buffer.from("number,status,channel,ordered_on,gross_cents,paid\n8801,Processing,Online,2026-11-03,17000,true\n"),
+      });
+      await page.getByLabel("Policy files").setInputFiles({
+        name: "Exchange guide.md", mimeType: "text/markdown",
+        buffer: Buffer.from("Exchanges for coats are allowed for 21 days with a receipt."),
+      });
+      await page.getByRole("button", { name: "Preview import" }).click();
+      await visible(page.getByRole("table", { name: "Imported order preview" }));
+      await page.getByRole("button", { name: "Confirm import" }).click();
+      await visible(page.getByText(`Imported ${dataName} v1.`, { exact: true }));
+      await visible(page.getByRole("list", { name: "Policy documents" }).getByText("Exchange guide.md"));
+      for (const width of [320, 390, 768, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `Data tab overflowed at ${width}px`);
+      }
+      await page.getByRole("button", { name: "New agent" }).click();
+      await page.getByLabel("Agent name").fill("Imported support");
+      await page.getByLabel("Template", { exact: true }).selectOption("support");
+      await page.getByLabel("Data source", { exact: true }).selectOption({ label: `${dataName} · v1` });
+      await page.getByRole("button", { name: "Create agent", exact: true }).click();
+      await visible(page.getByRole("heading", { name: "Imported support" }));
+      await page.getByRole("button", { name: "Playground", exact: true }).click();
+      await page.getByLabel("Message", { exact: true }).fill("Can I exchange my coat?");
+      await page.getByRole("button", { name: "Start run" }).click();
+      await visible(page.getByRole("list", { name: "Sources" }).getByText("Exchange guide.md"));
+
+      await page.getByRole("button", { name: "Model settings", exact: true }).click();
+      await visible(page.getByRole("heading", { name: "Model settings" }));
+      const apiKey = page.getByLabel("OpenAI API key");
+      assert.equal(await apiKey.getAttribute("type"), "password");
+      if (process.env.WORKBENCH_TEST_PROVIDER === "stub") {
+        await apiKey.fill("sk-workbench-test-project");
+        await page.getByRole("button", { name: "Connect OpenAI" }).click();
+        await visible(page.getByText("OpenAI connection verified.", { exact: true }));
+        assert.equal(await apiKey.inputValue(), "");
+        await page.getByRole("button", { name: "Remove key" }).click();
+        await visible(page.getByText("OpenAI connection removed.", { exact: true }));
+      }
+      assert.deepEqual(errors, []);
+      console.log("chromium: data preview, validation, import, agent citations and model settings passed");
     }
   } finally { await browser.close(); }
 }

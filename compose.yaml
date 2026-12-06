@@ -20,6 +20,9 @@ services:
     environment: &local
       DATABASE_URL: postgresql://workbench:workbench@db:5432/workbench
       WORKBENCH_LOCAL_MODE: "true"
+      WORKBENCH_CREDENTIAL_KEY_FILE: /run/workbench-secrets/model-key
+    volumes:
+      - model-key:/run/workbench-secrets
     depends_on:
       db:
         condition: service_healthy
@@ -30,6 +33,8 @@ services:
       <<: *local
       HOSTNAME: 0.0.0.0
       PORT: 3000
+    volumes:
+      - model-key:/run/workbench-secrets:ro
     ports:
       - "127.0.0.1:${WORKBENCH_WEB_PORT:-3000}:3000"
     depends_on:
@@ -39,8 +44,11 @@ services:
     build: .
     command: npm run worker
     environment: *local
+    volumes:
+      - model-key:/run/workbench-secrets:ro
     depends_on:
       setup:
         condition: service_completed_successfully
 volumes:
   db-data:
+  model-key:
